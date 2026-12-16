@@ -1,10 +1,12 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+                    xmlns:services="clr-namespace:DevezTools.Services">
     <!-- 기본값은 '심플' 테마다. 실행 중 색은 ThemeService 가 앱 리소스에 새 브러시로 덮어쓴다(XAML 은 DynamicResource 로 참조). -->
-    <FontFamily x:Key="UiFont">pack://application:,,,/devezTools;component/Fonts/#Pretendard</FontFamily>
-    <!-- 코드 칸: 영문·숫자는 줄을 맞추려고 고정폭 Consolas, 한글은 내장 Pretendard(이 파일 기준 상대 경로) -->
-    <FontFamily x:Key="CodeFont">Consolas, ../Fonts/#Pretendard</FontFamily>
+    <!-- 글꼴은 exe 에 압축해 넣고 처음 쓸 때 사용자 폴더에 풀어 쓴다(Services/AssetPack.cs) -->
+    <x:Static x:Key="UiFont" Member="services:AssetPack.Pretendard" />
+    <!-- 코드 칸: 영문과 숫자는 줄을 맞추려고 고정폭 Consolas, 한글은 Pretendard -->
+    <x:Static x:Key="CodeFont" Member="services:AssetPack.Code" />
     <sys:Double x:Key="EditorFontSize">13</sys:Double>
 
     <Color x:Key="BgColor">#FFF8FAFC</Color>
