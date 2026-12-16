@@ -1,6 +1,6 @@
 ﻿# DevezTools 배포 (배포.md 참고)
 #   .\deploy.ps1          테스트 → publish → MSI → version.json 까지 만든다(업로드 없음)
-#   .\deploy.ps1 -Upload  위 과정 뒤 R2에 올리고 공개 URL로 다시 받아 검증한다
+#   .\deploy.ps1 -Upload  위 과정 뒤 R2와 GitHub 릴리스에 올리고 공개 URL로 다시 받아 검증한다
 param([switch]$Upload)
 
 $ErrorActionPreference = 'Stop'
@@ -31,6 +31,12 @@ $notes = @($section.Groups[1].Value -split '\r?\n' |
 if (-not $section.Success -or $notes.Count -eq 0) { throw "업데이트노트.md 에 '## v$version' 항목(- 로 시작하는 줄)이 없습니다. 노트 없이 배포하지 않습니다." }
 Write-Host "DevezTools v$version" -ForegroundColor Green
 $notes | ForEach-Object { Write-Host "  - $_" }
+
+# 다운로드 페이지가 받는 GitHub 릴리스까지 올려야 배포가 끝난다. 도중에 막히지 않게 쓰기 권한부터 확인한다.
+$ghRepo = 'MrHoje/devez-publish'
+if ($Upload -and (gh api "repos/$ghRepo" --jq .permissions.push) -ne 'true') {
+    throw "gh 를 $ghRepo 쓰기 권한이 있는 계정으로 로그인하십시오(gh auth login)."
+}
 
 # 업로드할 때는 라이브 버전보다 높아야 한다(같은 버전 재배포·되돌리기 실수 방지)
 if ($Upload) {
@@ -118,6 +124,21 @@ $remote = [IO.File]::ReadAllText((Join-Path $check 'version.json'), $utf8) | Con
 if ($remote.version -ne $version -or $remote.sha256 -ne $sha256) { throw '공개 version.json 의 버전·해시가 다릅니다.' }
 if ($remote.notes -ne ($notes -join "`n")) { throw '공개 version.json 의 노트가 다릅니다(인코딩 확인).' }
 if ((Sha256 (Join-Path $check 'DevezTools_Setup.msi')) -ne $sha256) { throw '공개 MSI 해시가 다릅니다.' }
+
+# ── 7. GitHub 릴리스: 다운로드 페이지(devez.cloud)가 받는 곳 ──
+# R2 배포가 끝난 뒤라 여기서 멈춰도 자동 업데이트에는 영향이 없다. 같은 버전은 다시 배포할 수 없으므로 이 단계만 손으로 다시 한다.
+Step 'GitHub 릴리스'
+$asset = Join-Path $check 'DevezTools_Setup.msi'   # 방금 공개 URL 에서 받아 대조한 MSI. 파일 이름이 그대로 받는 이름이 된다.
+$ghNotes = Join-Path $check 'notes.md'
+[IO.File]::WriteAllText($ghNotes, (($notes | ForEach-Object { "- $_" }) -join "`n"), $utf8)
+$retry = "R2 배포는 끝났습니다. 배포.md 의 'GitHub 릴리스와 다운로드 페이지' 명령만 다시 실행하십시오(파일: $asset)."
+gh release create "tools-v$version" $asset -R $ghRepo --title "DevezTools $version" --notes-file $ghNotes --latest=false
+if ($LASTEXITCODE -ne 0) { throw "GitHub 버전 릴리스를 만들지 못했습니다. $retry" }
+gh release upload tools-latest $asset -R $ghRepo --clobber
+if ($LASTEXITCODE -ne 0) { throw "tools-latest 의 파일을 바꾸지 못해 다운로드 링크가 끊겼을 수 있습니다. $retry" }
+$ghCopy = Join-Path $check 'github.msi'
+curl.exe -sfL "https://github.com/$ghRepo/releases/download/tools-latest/DevezTools_Setup.msi" -o $ghCopy
+if ($LASTEXITCODE -ne 0 -or (Sha256 $ghCopy) -ne (Sha256 $msi)) { throw "GitHub 에서 받은 MSI 가 다릅니다. $retry" }
 Remove-Item $check -Recurse -Force
 
 Write-Host "`nv$version 배포를 확인했습니다. 실행 중인 앱은 1시간 안에 왼쪽 레일 맨 아래에 업데이트 단추를 띄웁니다." -ForegroundColor Green
